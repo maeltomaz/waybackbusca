@@ -1,0 +1,45 @@
+name: Gerar executável Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Gerar WaybackBusca.exe
+        run: pyinstaller --onefile --console --name WaybackBusca app.py
+
+      - name: Testar se o executável abre
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\WaybackBusca.exe -ArgumentList "--sem-navegador" -PassThru
+          Start-Sleep -Seconds 8
+          $r = Invoke-WebRequest -Uri http://127.0.0.1:8765/ -UseBasicParsing
+          if ($r.StatusCode -ne 200 -or $r.Content -notmatch "Wayback Busca") { throw "A interface não respondeu" }
+          Stop-Process -Id $p.Id
+
+      - name: Publicar para download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release create "v1.${{ github.run_number }}" dist/WaybackBusca.exe \
+            --title "Wayback Busca v1.${{ github.run_number }}" \
+            --notes "Baixe o arquivo WaybackBusca.exe abaixo e dê dois cliques para abrir."
